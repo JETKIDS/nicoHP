@@ -1,0 +1,281 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ユーザーモデル（顧客・管理者）
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String
+  phone     String?
+  address   String?
+  role      UserRole @default(CUSTOMER)
+  password  String
+  lineUserId String? @unique
+  isActive  Boolean  @default(true)
+  resetToken String?
+  resetTokenExpiry DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // リレーション
+  orders              Order[]
+  holidays            Holiday[]
+  surveyResponses     SurveyResponse[]
+  campaignApplications CampaignApplication[]
+  applications        Application[]
+
+  @@map("users")
+}
+
+enum UserRole {
+  CUSTOMER
+  ADMIN
+}
+
+// 商品モデル
+model Product {
+  id          String  @id @default(cuid())
+  name        String
+  description String?
+  price       Int     // 円単位
+  unit        String  // 例: "本", "パック"
+  isActive    Boolean @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // リレーション
+  orderItems         OrderItem[]
+  applicationProducts ApplicationProduct[]
+
+  @@map("products")
+}
+
+// 注文設定モデル（顧客の希望設定を記録）
+model Order {
+  id            String   @id @default(cuid())
+  userId        String
+  deliveryFrequency String   // 例: "毎日", "週3回"
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // リレーション
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orderItems OrderItem[]
+  holidays   Holiday[]
+  orderHistory OrderHistory[]
+
+  @@map("orders")
+}
+
+// 注文商品モデル
+model OrderItem {
+  id        String @id @default(cuid())
+  orderId   String
+  productId String
+  quantity  Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // リレーション
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@unique([orderId, productId])
+  @@map("order_items")
+}
+
+// 顧客リクエスト履歴モデル
+model OrderHistory {
+  id        String @id @default(cuid())
+  orderId   String
+  action    String // 例: "数量変更リクエスト", "お休みリクエスト"
+  details   String // JSON形式でリクエスト内容を保存
+  status    String @default("pending") // pending, processed, cancelled
+  createdAt DateTime @default(now())
+
+  // リレーション
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("order_history")
+}
+
+// お休みモデル
+model Holiday {
+  id        String   @id @default(cuid())
+  userId    String
+  orderId   String
+  startDate DateTime
+  endDate   DateTime
+  reason    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // リレーション
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("holidays")
+}
+
+// アンケートモデル
+model Survey {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  isActive    Boolean  @default(true)
+  startDate   DateTime?
+  endDate     DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // リレーション
+  questions SurveyQuestion[]
+  responses SurveyResponse[]
+
+  @@map("surveys")
+}
+
+// アンケート質問モデル
+model SurveyQuestion {
+  id          String       @id @default(cuid())
+  surveyId    String
+  question    String
+  type        QuestionType
+  options     String?      // JSON形式で選択肢を保存
+  isRequired  Boolean      @default(false)
+  order       Int
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  // リレーション
+  survey  Survey           @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  answers SurveyAnswer[]
+
+  @@map("survey_questions")
+}
+
+enum QuestionType {
+  TEXT
+  RADIO
+  CHECKBOX
+  RATING
+}
+
+// アンケート回答モデル
+model SurveyResponse {
+  id        String   @id @default(cuid())
+  surveyId  String
+  userId    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // リレーション
+  survey  Survey         @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  answers SurveyAnswer[]
+
+  @@unique([surveyId, userId])
+  @@map("survey_responses")
+}
+
+// アンケート回答詳細モデル
+model SurveyAnswer {
+  id         String @id @default(cuid())
+  responseId String
+  questionId String
+  answer     String
+  createdAt  DateTime @default(now())
+
+  // リレーション
+  response SurveyResponse  @relation(fields: [responseId], references: [id], onDelete: Cascade)
+  question SurveyQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([responseId, questionId])
+  @@map("survey_answers")
+}
+
+// キャンペーンモデル
+model Campaign {
+  id          String   @id @default(cuid())
+  title       String
+  description String
+  startDate   DateTime
+  endDate     DateTime
+  maxParticipants Int?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // リレーション
+  applications CampaignApplication[]
+
+  @@map("campaigns")
+}
+
+// キャンペーン申し込みモデル
+model CampaignApplication {
+  id         String   @id @default(cuid())
+  campaignId String
+  userId     String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  // リレーション
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, userId])
+  @@map("campaign_applications")
+}
+
+// 新規申し込みモデル
+model Application {
+  id              String            @id @default(cuid())
+  name            String
+  email           String
+  phone           String
+  address         String
+  deliveryFrequency String
+  status          ApplicationStatus @default(PENDING)
+  adminNotes      String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  // リレーション
+  products ApplicationProduct[]
+  user     User?               @relation(fields: [userId], references: [id])
+  userId   String?
+
+  @@map("applications")
+}
+
+enum ApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// 申し込み商品モデル
+model ApplicationProduct {
+  id            String @id @default(cuid())
+  applicationId String
+  productId     String
+  quantity      Int
+  createdAt     DateTime @default(now())
+
+  // リレーション
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  product     Product     @relation(fields: [productId], references: [id])
+
+  @@unique([applicationId, productId])
+  @@map("application_products")
+}

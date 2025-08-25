@@ -1,0 +1,28 @@
+import { redirect } from 'next/navigation'
+import { getServerSession } from 'next-auth'
+import { authOptions } from '@/lib/auth'
+import { AdminNavigation } from '@/components/layout/admin-navigation'
+
+export default async function AdminLayout({
+  children,
+}: {
+  children: React.ReactNode
+}) {
+  const session = await getServerSession(authOptions)
+
+  // 管理者権限チェック
+  if (!session || session.user.role !== 'ADMIN') {
+    redirect('/login')
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      <AdminNavigation user={session.user} />
+      <main className="py-6">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          {children}
+        </div>
+      </main>
+    </div>
+  )
+}
